@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Escape Keypad</title>
+  <style>
+    body {
+      display:flex; 
+      justify-content:center; 
+      align-items:center; 
+      height:100vh; 
+      background:#1e1e1e; 
+      font-family:Arial,sans-serif; 
+      color:white; 
+      margin:0;
+    }
+    .container {
+      text-align:center; 
+      z-index:1; 
+      position:relative;
+      display:flex;
+      justify-content:center;
+      align-items:flex-start;
+      gap:20px;
+    }
+    .keypad {
+      background:#2c2c2c; 
+      padding:20px; 
+      border-radius:15px; 
+      box-shadow:0 10px 25px rgba(0,0,0,0.5); 
+      width:260px;
+    }
+    .display {
+      width:100%; 
+      height:50px; 
+      margin-bottom:15px; 
+      font-size:22px; 
+      text-align:right; 
+      padding:10px; 
+      border-radius:8px; 
+      border:none; 
+      background:#111; 
+      color:#0f0;
+    }
+    .buttons {
+      display:grid; 
+      grid-template-columns:repeat(3,1fr); 
+      gap:10px;
+    }
+    button {
+      padding:18px; 
+      font-size:18px; 
+      border-radius:8px; 
+      border:none; 
+      cursor:pointer; 
+      background:#444; 
+      color:white; 
+      transition:0.3s;
+    }
+    button:hover {background:#666;}
+    .action {background:#ff5252;}
+    .submit {background:#4caf50; grid-column:span 3;}
+    #hintBtn {
+      margin-top:15px; 
+      width:260px; 
+      background:#2196f3; 
+      opacity:0.6; 
+      cursor:not-allowed; 
+      transition:opacity 1s ease;
+    }
+    #hintBtn.unlocked {opacity:1; cursor:pointer;}
+    #hintText {
+      margin-top:15px; 
+      font-size:18px; 
+      min-height:30px; 
+      color:#ccc; 
+      width:260px; 
+      transition:opacity 2s ease;
+    }
+    .fade {opacity:0; transition:opacity 2s ease;}
+    #overlay {
+      position:fixed; 
+      top:0; 
+      left:0; 
+      width:100%; 
+      height:100%; 
+      background:black; 
+      display:flex; 
+      justify-content:center; 
+      align-items:center; 
+      color:#ccc; 
+      font-size:24px; 
+      text-align:center; 
+      padding:20px; 
+      opacity:0; 
+      visibility:hidden; 
+      transition:opacity 1s ease; 
+      z-index:9999; 
+      flex-direction:column;
+    }
+    #overlay.show {opacity:1; visibility:visible;}
+    #overlayText {max-width:80%;}
+    .overlay-buttons {margin-top:20px; display:flex; justify-content:center; gap:20px;}
+    
+    /* New styles for numbers and image on the side */
+    #sidePanel {
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:10px;
+    }
+    #numbersFound {
+      color:white; 
+      font-size:18px;
+    }
+    #sideImage {
+      width:150px;
+      height:auto;
+      display:block;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="keypad">
+    <input type="text" class="display" id="display" readonly>
+    <div class="buttons">
+      <button onclick="addNumber('1')">1</button>
+      <button onclick="addNumber('2')">2</button>
+      <button onclick="addNumber('3')">3</button>
+      <button onclick="addNumber('4')">4</button>
+      <button onclick="addNumber('5')">5</button>
+      <button onclick="addNumber('6')">6</button>
+      <button onclick="addNumber('7')">7</button>
+      <button onclick="addNumber('8')">8</button>
+      <button onclick="addNumber('9')">9</button>
+      <button class="action" onclick="clearDisplay()">C</button>
+      <button onclick="addNumber('0')">0</button>
+      <button class="action" onclick="backspace()">⌫</button>
+      <button class="submit" onclick="submitNumber()">Submit</button>
+    </div>
+    <button id="hintBtn" disabled>Hint (60s)</button>
+    <div id="hintText"></div>
+  </div>
+
+  <!-- Side panel with numbers and image -->
+  <div id="sidePanel">
+    <div id="numbersFound">Numbers found: 4, 3, 3, 6, 7</div>
+    <img id="sideImage" src="IMG_8723.png" alt="Your Image Here">
+  </div>
+</div>
+
+<div id="overlay">
+  <div id="overlayText"></div>
+  <div class="overlay-buttons" id="choiceButtons"></div>
+</div>
+
+<script>
+const display = document.getElementById("display");
+const hintBtn = document.getElementById("hintBtn");
+const hintText = document.getElementById("hintText");
+const overlay = document.getElementById("overlay");
+const overlayText = document.getElementById("overlayText");
+const choiceButtons = document.getElementById("choiceButtons");
+const numbersFound = document.getElementById("numbersFound");
+const sideImage = document.getElementById("sideImage");
+
+let stage = 1;
+let countdown = 60;
+let timer = null;
+let secretBuffer = "";
+
+const firstHint = "The code in the box was not in order, and I know it's hard to guess something like this, so it ends in a six.";
+const quotes = [
+  "Hello again!",
+  "its nice to see you back",
+  "its been awhile since we last talked since im LAZY",
+  "anyways the next clue is that im a senior!",
+  "now its fully confirmed!",
+  "moving forward i would love to expand my influence",
+  "i am a man of the the people after all...",
+  "so with that ill be pushing getting netflix unblocked on the chromebooks i dont care how long this goes for",
+  "i will NOT stop posting and it just gets worse from here",
+  "also these bathroom rules are ass we have a right to go to the bathroom whenever we want",
+  "VERY tired of power hungry teachers doing straight bs",
+  "we get it you're underpaid and bums",
+  "anywho thats all from me",
+  "catch me if you can!"
+];
+const extraText = ["wait","would you YES you!","like to work for me"];
+const finalYesText = [
+  "wait deadass",
+  "wonderful!",
+  "we will soon leave posters around the school pushing what i believe",
+  "anywhere you cant get caught of course!",
+  "but dm me on either snap or tiktok @fths.slander and we'll figure out how im gonna get the posters to you",
+  "that is all, thank you!"
+];
+
+// ---------------- HINT SYSTEM -----------------
+function startTimer(seconds){
+  clearInterval(timer);
+  countdown = seconds;
+  hintBtn.disabled = true;
+  hintBtn.classList.remove("unlocked");
+  hintBtn.textContent = `Hint (${countdown}s)`;
+  timer = setInterval(()=>{
+    countdown--;
+    hintBtn.textContent = `Hint (${countdown}s)`;
+    if(countdown<=0){
+      clearInterval(timer);
+      hintBtn.disabled=false;
+      hintBtn.classList.add("unlocked");
+      hintBtn.textContent="Hint";
+    }
+  },1000);
+}
+
+function typeFade(el,text,fadeIn=800,stay=2000,fadeOut=1000,callback){ 
+  el.style.opacity=0;
+  el.textContent="";
+  let i=0;
+  const interval=50;
+  const step=1/(fadeIn/interval);
+  function type(){
+    if(i<text.length){
+      el.textContent+=text[i];
+      el.style.opacity=Math.min(1, parseFloat(el.style.opacity)+step);
+      i++;
+      setTimeout(type,interval);
+    } else {
+      el.style.opacity=1;
+      setTimeout(()=>{
+        let fadeStep=1/(fadeOut/interval);
+        let opacity=1;
+        const fadeInterval=setInterval(()=>{
+          opacity-=fadeStep;
+          el.style.opacity=opacity;
+          if(opacity<=0){
+            clearInterval(fadeInterval);
+            el.style.opacity=0;
+            el.textContent="";
+            if(callback) callback();
+          }
+        },interval);
+      },stay);
+    }
+  }
+  type();
+}
+
+// Hint button
+hintBtn.addEventListener("click",()=>{
+  if(hintBtn.disabled) return;
+  if(stage===1){
+    startTimer(120); // 2-minute timer starts immediately
+    typeFade(hintText,firstHint,50,2000,1000,()=>{ stage=2; });
+  } else if(stage===2){
+    hintBtn.style.transition="opacity 1s";
+    hintBtn.style.opacity=0;
+    setTimeout(()=>{
+      hintBtn.style.display="none";
+      hintText.textContent="76";
+      hintText.style.opacity=1;
+    },1000);
+    stage=3;
+  }
+});
+
+// Keyboard override
+document.addEventListener("keydown",(e)=>{
+  if(!isNaN(e.key)){
+    secretBuffer+=e.key;
+    if(secretBuffer.length>3) secretBuffer=secretBuffer.slice(-3);
+    if(secretBuffer==="000"&&(stage===1||stage===2)){
+      clearInterval(timer);
+      hintBtn.disabled=false;
+      hintBtn.classList.add("unlocked");
+      hintBtn.textContent="Hint";
+    }
+    if(secretBuffer==="333"&&stage===2){
+      clearInterval(timer);
+      hintBtn.disabled=false;
+      hintBtn.classList.add("unlocked");
+      hintBtn.textContent="Hint";
+    }
+  }
+});
+
+// Keypad
+function addNumber(n){ display.value+=n; }
+function clearDisplay(){ display.value=""; }
+function backspace(){ display.value=display.value.slice(0,-1); }
+
+// Submit
+function submitNumber(){
+  const code=display.value;
+  display.value="";
+  if(code==="33476"){
+    numbersFound.style.display="none"; // hide numbers
+    sideImage.style.display="none";    // hide image
+    overlay.classList.add("show");
+    setTimeout(()=>typeSequence(0),500);
+  } else alert("You entered: "+code);
+}
+
+// Sequence
+function typeSequence(idx){
+  if(idx>=quotes.length){ 
+    setTimeout(()=>typeExtra(0),2000);
+    return; 
+  }
+  typeFade(overlayText,quotes[idx],800,2000,1200,()=>typeSequence(idx+1));
+}
+
+function typeExtra(idx){
+  if(idx>=extraText.length){ showChoices(); return; }
+  typeFade(overlayText,extraText[idx],800,2000,1200,()=>typeExtra(idx+1));
+}
+
+function showChoices(){
+  choiceButtons.innerHTML="";
+  const yes=document.createElement("button");
+  yes.textContent="Yes";
+  yes.onclick=()=>yesPath();
+  const no=document.createElement("button");
+  no.textContent="No";
+  no.onclick=()=>noPath();
+  choiceButtons.appendChild(yes);
+  choiceButtons.appendChild(no);
+}
+
+function noPath(){
+  choiceButtons.innerHTML="";
+  typeFade(overlayText,"boo you stink go away!",800,2000,1200,null);
+}
+
+function yesPath(){
+  choiceButtons.innerHTML="";
+  typeFade(overlayText,finalYesText[0],800,2000,1200,()=>{
+    const midBtn=document.createElement("button");
+    midBtn.textContent="yes deadass";
+    midBtn.onclick=()=>{
+      midBtn.remove();
+      typeFinalYes(1);
+    };
+    choiceButtons.appendChild(midBtn);
+  });
+}
+
+function typeFinalYes(idx){
+  if(idx>=finalYesText.length) return;
+  typeFade(overlayText,finalYesText[idx],800,2000,1200,()=>{ setTimeout(()=>typeFinalYes(idx+1),500); });
+}
+
+// Start initial timer
+startTimer(60);
+</script>
+
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
